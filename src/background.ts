@@ -227,7 +227,7 @@ function IsTabDoesNotExistError(error: any): boolean {
 async function closeTheTab(tabId: number, dontCloseLastTab: boolean): Promise<boolean> {
 	//We need exclusive access to tabs so hit statistics are accurate. This is because
 	//we now allow matching by title and url so if both match that counts as two hits without locking.
-	const release = await (await acquireTabLock(tabId)).acquire();
+	const release = await getTabLock(tabId).acquire();
 	try {
 		if (dontCloseLastTab) {
 			//If the tab was already closed, tabs.remove() below throws and attemptTabClose() handles it.
@@ -253,19 +253,12 @@ async function closeTheTab(tabId: number, dontCloseLastTab: boolean): Promise<bo
 }
 
 const tabIdMutex = new Map<number, Mutex>(); //This gets periodically cleared as the background script goes inactive
-async function acquireTabLock(tabId: number): Promise<Mutex> {
+function getTabLock(tabId: number): Mutex {
+	//No await between get() and set() so concurrent callers always share the same Mutex
 	let mutex = tabIdMutex.get(tabId);
 	if (!mutex) {
-		const release = await new Mutex().acquire();
-		try {
-			mutex = tabIdMutex.get(tabId);
-			if (!mutex) {
-				mutex = new Mutex();
-				tabIdMutex.set(tabId, mutex);
-			}
-		} finally {
-			release();
-		}
+		mutex = new Mutex();
+		tabIdMutex.set(tabId, mutex);
 	}
 	return mutex;
 }
