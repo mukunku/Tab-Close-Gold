@@ -40,6 +40,19 @@
       border-bottom: 1px solid black;
     }
 
+    /*Rounded corners to match Firefox's rounded popup panel. Chrome's popup is still rectangular*/
+    body.firefox li {
+      overflow: hidden; /*keeps the hover background inside the rounded corners*/
+    }
+
+    body.firefox li:first-child {
+      border-radius: 6px 6px 0 0;
+    }
+
+    body.firefox li:last-child {
+      border-radius: 0 0 6px 6px;
+    }
+
     .navigation {
       line-height: 1;
     }

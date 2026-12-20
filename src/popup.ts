@@ -15,6 +15,7 @@ export class PopupJS {
     private $enabledIcon = $('#enabled-icon');
 
     public async init(): Promise<void> {
+        this.$body.toggleClass('firefox', Environment.isFirefox()); //for Firefox-only styles in popup.html
         this.$blacklistButton.on('click', async () => {
             let tabs = await browser.tabs.query({ active: true, currentWindow: true });
             if (tabs && tabs[0]) {

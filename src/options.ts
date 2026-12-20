@@ -399,7 +399,7 @@ ${error.message}`;
                         const $bodyContent = $(`<div style="font-family: monospace; max-height: 60vh; text-wrap: wrap; overflow: auto;">${html || '<p>No logs yet.</p>'}</div>`);
                         const $headerContent = $(`<div style="display: flex; justify-content: space-between;">
                         <div>Showing ${recordCount} recent log${recordCount === 1 ? '' : 's'}</div>
-                        <div style="margin-right: 30px;">
+                        <div style="margin-right: 34px;">
                             <label for="log-level">Log Level:</label>
                             <select name="log-level" id="log-level">
                                 ${(!Environment.isProd() ? '<option value="1">Trace</option>' : '')}
