@@ -396,7 +396,7 @@ ${error.message}`;
 
                         const html = logRecords.map((logRecord: LogRecord) => logRecord.renderHtml()).join('');
                         const recordCount = logRecords.length;
-                        const $bodyContent = $(`<div style="font-family: monospace; max-height: 60%; text-wrap: wrap; overflow: auto;">${html || '<p>No logs yet.</p>'}</div>`);
+                        const $bodyContent = $(`<div style="font-family: monospace; max-height: 60vh; text-wrap: wrap; overflow: auto;">${html || '<p>No logs yet.</p>'}</div>`);
                         const $headerContent = $(`<div style="display: flex; justify-content: space-between;">
                         <div>Showing ${recordCount} recent log${recordCount === 1 ? '' : 's'}</div>
                         <div style="margin-right: 30px;">

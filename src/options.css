@@ -216,7 +216,6 @@ div:not(.new-row)>.r3.slick-cell:empty {
 }
 
 .md-dialog .md-dialog-content {
-	width: 100%;
 	padding: 0.25em;
 }
 /*Modal CSS End*/
