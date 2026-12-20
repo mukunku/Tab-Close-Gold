@@ -314,14 +314,14 @@ ${error.message}`;
 
                     if (config && config.pattern && config.pattern.trim()) {
                         const matchBy: string = config.matchBy || MatchBy[MatchBy.Url];
-                        let urlPattern = new UrlPattern(config.pattern.trim(), 
+                        let urlPattern = new UrlPattern(config.pattern,
                             !!config.isRegex, 
                             MatchBy[matchBy as keyof typeof MatchBy]);
 
                         urlPattern.enabled = config.enabled === false ? false : true;
                         urlPattern.delayInMs = Math.min(UrlPattern.MAX_DELAY_IN_MILLISECONDS, config.delayInMs || 0);
 
-                        //only add the pattern if it doesn't already exist
+                        //only add the pattern if it doesn't already exist.
                         if (existingConfigs.filter(ec => ec.pattern === urlPattern.pattern
                             && ec.isRegex === urlPattern.isRegex 
                             && ec.matchBy === urlPattern.matchBy).length === 0) {
@@ -658,6 +658,7 @@ ${error.message}`;
             newRow.delayInMs = 0;
             newRow.lastHitOn = null;
             newRow.matchBy = MatchBy.Url;
+            newRow.pattern = newRow.pattern && newRow.pattern.trim();
 
             args.grid.getData().splice(args.grid.getDataLength(), 1, newRow);
             args.grid.invalidateRow(args.grid.getDataLength() - 1);

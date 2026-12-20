@@ -126,7 +126,7 @@ export abstract class StorageApi {
 
         //make sure each setting has valid values. Only needed for new fields but double checking all fields can't hurt
         settings = settings.map(urlPattern => {
-            urlPattern.pattern = urlPattern.pattern || "";
+            urlPattern.pattern = (urlPattern.pattern || "").trim(); //so the rest of the code never has to trim patterns
             urlPattern.isRegex = urlPattern.isRegex === true ? true : false;
             urlPattern.enabled = urlPattern.enabled === false ? false : true;
             urlPattern.matchBy = urlPattern.matchBy in MatchBy ? urlPattern.matchBy : MatchBy.Url;

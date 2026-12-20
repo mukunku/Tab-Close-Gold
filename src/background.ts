@@ -84,7 +84,7 @@ async function inspectUrl(tab: browser.Tabs.Tab, changeInfo: browser.Tabs.OnUpda
 		let configs = periodicSettingSyncer.configs;
 		for (var i = 0; i < configs.length; i++) {
 			var config = configs[i];
-			if (!config || !config.enabled || !config.pattern || !config.pattern.trim()) { //make sure user didn't save empty string
+			if (!config || !config.enabled || !config.pattern) {
 				continue;
 			}
 
@@ -92,7 +92,7 @@ async function inspectUrl(tab: browser.Tabs.Tab, changeInfo: browser.Tabs.OnUpda
 
 			//handle wild cards if necessary
 			var isRegex = config.isRegex;
-			var pattern = config.pattern.trim();
+			var pattern = config.pattern;
 			if (!isRegex && pattern.includes('*')) {
 				// We escape all regex reserved chars except star '*'
 				pattern = pattern

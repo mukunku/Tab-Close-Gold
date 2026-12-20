@@ -100,7 +100,7 @@ export class PopupJS {
         var alreadyExists = false;
         for (var i = 0; i < configs.length; i++) {
             var config = configs[i];
-            if (config.pattern.trim() === url.trim() && config.isRegex === false) {
+            if (config.pattern === url.trim() && config.isRegex === false) {
                 alreadyExists = true;
                 break;
             }

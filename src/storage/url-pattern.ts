@@ -21,7 +21,7 @@ export class UrlPattern {
 
     constructor(pattern: string, isRegex: boolean, matchBy: MatchBy) {
         this.enabled = true;
-        this.pattern = pattern;
+        this.pattern = pattern.trim(); //We currently don't allow leading/trailing spaces. parseSettings() trims stored patterns too
         this.isRegex = isRegex;
         this.hitCount = 0;
         this.lastHits = [];
