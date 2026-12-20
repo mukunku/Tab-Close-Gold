@@ -229,18 +229,11 @@ async function closeTheTab(tabId: number, dontCloseLastTab: boolean): Promise<bo
 	//we now allow matching by title and url so if both match that counts as two hits without locking.
 	const release = await (await acquireTabLock(tabId)).acquire();
 	try {
-		const tabsPromise = browser.tabs.query({ windowType: 'normal' });
-
 		if (dontCloseLastTab) {
-			const tabs = await tabsPromise;
-
-			//tab may have already been closed by an earlier/concurrent scheduled or immediate close
-			if (!tabs.some(tab => tab.id === tabId)) {
-				Logger.logTrace(`Tab ${tabId} not found`);
-				return false;
-			}
-
-			if (tabs.length === 1) {
+			//If the tab was already closed, tabs.remove() below throws and attemptTabClose() handles it.
+			const tabs = await browser.tabs.query({ windowType: 'normal' });
+			
+			if (tabs.length === 1 && tabs[0].id === tabId) {
 				Logger.logTrace(`Tab ${tabId} is the only tab open. Creating a blank tab before closing it.`);
 
 				//lets open a blank tab before closing the last one
