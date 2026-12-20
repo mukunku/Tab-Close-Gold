@@ -52,7 +52,7 @@ export class LocalStorageApi extends StorageApi {
         return browser.storage.local.set(keyValue);
     }
 
-    public async GetByKey(key: string | null): Promise<any> {
+    public async GetByKey(key: string | null): Promise<unknown> {
         let value: Record<string, any> = await browser.storage.local.get(key);
 
         if (key == null) {

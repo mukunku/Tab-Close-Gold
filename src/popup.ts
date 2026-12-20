@@ -2,13 +2,10 @@ import { Environment } from "./helpers/env";
 import { StorageApiFactory } from "./storage/storage-api-factory";
 import { MatchBy, UrlPattern } from "./storage/url-pattern";
 import * as browser from "webextension-polyfill";
-import { LocalStorageApi } from "./storage/storage-api.local";
-import { StorageApi } from "./storage/storage-api"
-import { setIconEnabled, setIconDisabled } from "./helpers/utilities";
+import { PauseStateHandler } from "./helpers/pause-state-handler";
 
 export class PopupJS {
-    private static readonly DEFAULT_PAUSE_DURATION_MINUTES = 5;
-    private readonly localStorageApi: LocalStorageApi;
+    private pauseStateHandler: PauseStateHandler | null = null;
 
     private $blacklistButton = $('#blacklist');
     private $optionsButton = $('#options');
@@ -16,12 +13,6 @@ export class PopupJS {
     private $pauseButton = $('#pause');
     private $pausedIcon = $('#paused-icon');
     private $enabledIcon = $('#enabled-icon');
-
-    private extensionPausedUntilTime: number | null = null;
-
-    constructor() {
-        this.localStorageApi = new LocalStorageApi();
-    }
 
     public async init(): Promise<void> {
         this.$blacklistButton.on('click', async () => {
@@ -67,21 +58,23 @@ export class PopupJS {
             await browser.runtime.openOptionsPage();
             window.close();
         });
+        
+        //Render pause state before initializing the pauseStateHandler to prevent flicker
+        if (document.location.href.endsWith("paused")) {
+            this.renderPause();
+        }
+
+        this.pauseStateHandler = PauseStateHandler.beginCreate();
+        await this.pauseStateHandler.whenLoaded();
+        this.renderPauseTimeLeft();
 
         this.$pauseButton.on('click', async () => {
-            if (!this.isPaused()) {
+            if (!this.pauseStateHandler?.isPaused()) {
                 await this.pauseExtension();
             } else {
                 await this.enableExtension();
             }
         });
-        
-        if (document.location.href.endsWith("paused")) {
-            this.renderPause();
-        }
-
-        this.extensionPausedUntilTime = await this.localStorageApi.GetByKey(StorageApi.EXTENSION_PAUSED_UNTIL_KEY);
-        this.renderPauseTimeLeft();
 
         //Configure a countdown to show pause duration
         setInterval(async () => {
@@ -134,15 +127,11 @@ export class PopupJS {
     }
 
     private async enableExtension() {
-        await this.localStorageApi.RemoveKey(StorageApi.EXTENSION_PAUSED_UNTIL_KEY);
         this.renderEnabled();
-
-        setIconEnabled();
+        await this.pauseStateHandler?.unPauseExtension();
     }
 
     private renderEnabled() {
-        this.extensionPausedUntilTime = null;
-
         const childElems = this.$pauseButton.children();
         this.$pauseButton.text("Enabled");
 
@@ -153,13 +142,10 @@ export class PopupJS {
     }
 
     private async pauseExtension() {
-        this.extensionPausedUntilTime = Date.now() + (PopupJS.DEFAULT_PAUSE_DURATION_MINUTES * 60 * 1000);
-        this.renderPause(`0${PopupJS.DEFAULT_PAUSE_DURATION_MINUTES}:00`);
+        this.renderPause(PopupJS.formatTimeLeft(PauseStateHandler.PAUSE_DURATION_MS));
 
         //Set storage after rendering for responsiveness
-        await this.localStorageApi.SetByKey(StorageApi.EXTENSION_PAUSED_UNTIL_KEY, this.extensionPausedUntilTime);
-
-        setIconDisabled();
+        await this.pauseStateHandler?.pauseExtension();
     }
 
     private renderPause(timeLeft: string | null = null) {
@@ -178,29 +164,21 @@ export class PopupJS {
     }
 
     private renderPauseTimeLeft() {
-        if (this.isPaused()) {
-            let pauseTimeLeftMS = (this.extensionPausedUntilTime || Date.now()) - Date.now();
-
-            let timeLeft = "00:00";
-            if (pauseTimeLeftMS > 0) {
-                const secondsLeft = Math.round(pauseTimeLeftMS / 1000);
-                const minutesLeft = Math.floor(secondsLeft / 60);
-                const secondsRemainder = Math.floor(secondsLeft % 60);
-
-                const minutesLeftString = `${(minutesLeft.toString().length === 1 ? "0" : "")}${minutesLeft}`;
-                const secondsRemainderString = `${(secondsRemainder.toString().length === 1 ? "0" : "")}${secondsRemainder}`;
-                timeLeft = `${minutesLeftString}:${secondsRemainderString}`;
-            }
-            this.renderPause(timeLeft);
+        const pauseTimeLeftMS = this.pauseStateHandler?.getPauseTimeLeftMs();
+        if (pauseTimeLeftMS && pauseTimeLeftMS > 0) {
+            this.renderPause(PopupJS.formatTimeLeft(pauseTimeLeftMS));
         } else {
-            this.enableExtension();
+            //Just show it. PauseStateHandler resets the icon and clears the stored pause flag when a pause expires.
+            this.renderEnabled();
         }
     }
 
-    private isPaused(): boolean {
-        return this.extensionPausedUntilTime != null 
-            && !isNaN(this.extensionPausedUntilTime) 
-            && (this.extensionPausedUntilTime - Date.now() > 0);
+    //Formats milliseconds as mm:ss, e.g. 05:00
+    private static formatTimeLeft(timeLeftMs: number): string {
+        const secondsLeft = Math.round(timeLeftMs / 1000);
+        const minutesLeft = Math.floor(secondsLeft / 60);
+        const secondsRemainder = secondsLeft % 60;
+        return `${minutesLeft.toString().padStart(2, "0")}:${secondsRemainder.toString().padStart(2, "0")}`;
     }
 }
 

@@ -160,7 +160,7 @@ export class OptionsJS {
     private useLightMode: boolean | null = null;
 
     public async init(): Promise<void> {
-        (new LocalStorageApi()).GetByKey(StorageApi.USER_PREFERRED_THEME_KEY).then((theme: string) => {
+        (new LocalStorageApi()).GetByKey(StorageApi.USER_PREFERRED_THEME_KEY).then((theme: unknown) => {
             if (theme === "dark") {
                 this.useDarkMode = true;
                 this.useLightMode = false;

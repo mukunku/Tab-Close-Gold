@@ -4,18 +4,19 @@ import { PeriodicSettingSyncer } from "./helpers/periodic-setting-syncer";
 import { StorageApi } from "./storage/storage-api";
 import { MatchBy, UrlPattern } from "./storage/url-pattern";
 import * as browser from "webextension-polyfill";
-import { setIconEnabled, setIconDisabled } from "./helpers/utilities";
-import { LocalStorageApi } from "./storage/storage-api.local";
+import { PauseStateHandler } from "./helpers/pause-state-handler";
 
-//hydrate the cache to speed up tab inspections
-Logger.getInstance().then((logger) => {
-	PeriodicSettingSyncer.getInstance(logger)
+//Create pause state handler at the top level (not after an await) so its storage listener is guaranteed to be 
+//registered before the browser delivers the event that woke up background.ts. This also starts loading the pause state right away.
+const pauseState = PauseStateHandler.beginCreate();
+
+//hydrate the caches to speed up tab inspections. Once these are set, inspectUrl() doesn't need to await anything.
+let cachedLogger: Logger | undefined;
+let cachedSettingSyncer: PeriodicSettingSyncer | undefined;
+Logger.getInstance().then(async (logger) => {
+	cachedLogger = logger;
+	cachedSettingSyncer = await PeriodicSettingSyncer.getInstance(logger);
 });
-
-//need to periodically check to see if we need to pause or re-enable the extension
-const PAUSE_CHECK_INTERVAL_MS = 500;
-let isExtensionPaused = false; 
-let pauseIntervalId = setInterval(async () => { await checkExtensionPause(true); }, PAUSE_CHECK_INTERVAL_MS);
 
 browser.tabs.onUpdated.addListener(async (tabId: number, changeInfo: browser.Tabs.OnUpdatedChangeInfoType, tab: browser.Tabs.Tab) => {
 	await inspectUrl(tab, changeInfo);
@@ -68,13 +69,18 @@ async function inspectUrl(tab: browser.Tabs.Tab, changeInfo: browser.Tabs.OnUpda
 			return;
 		}
 
-		const logger = await Logger.getInstance();
-		if (isExtensionPaused) {
+		//Await async initialization operations only if required to keep tab closure as fast as possible
+		const logger = cachedLogger ?? await Logger.getInstance();
+		if (!pauseState.isLoaded) {
+			await pauseState.whenLoaded();
+		}
+
+		if (pauseState.isPaused()) {
 			logger.logTrace(`Skipping checks for '${tabUrl}' and '${tabTitle}' because the extension is paused.`);
 			return;
 		}
 
-		const periodicSettingSyncer = await PeriodicSettingSyncer.getInstance(logger);
+		const periodicSettingSyncer = cachedSettingSyncer ?? await PeriodicSettingSyncer.getInstance(logger);
 		let configs = periodicSettingSyncer.configs;
 		for (var i = 0; i < configs.length; i++) {
 			var config = configs[i];
@@ -141,11 +147,17 @@ async function inspectUrl(tab: browser.Tabs.Tab, changeInfo: browser.Tabs.OnUpda
 			}
 
 			if (config.delayInMs > 0) {
-				let timeout = Math.min(config.delayInMs, UrlPattern.MAX_DELAY_IN_MILLISECONDS);
+				//The background worker is unloaded after ~30s of inactivity so wait a bit less to help guarantee the timeout is honored.
+				let timeout = Math.min(config.delayInMs, UrlPattern.MAX_DELAY_IN_MILLISECONDS - 300);
 
 				Logger.logDebug(`${matchedBy} '${matchedPattern}' matched pattern '${pattern}'. Scheduling tab to be closed in ${timeout}ms`);
 
 				setTimeout(async () => {
+					if (pauseState.isPaused()) {
+						Logger.logTrace(`Skipping scheduled tab closing for ${matchedBy} '${matchedPattern}' because the extension was paused in the meantime.`);
+						return;
+					}
+
 					await attemptTabClose(
 						tabId!, periodicSettingSyncer.dontCloseLastTab, matchedBy, matchedPattern, pattern, saveHit,
 						`Scheduled tab closing for ${matchedBy} '${matchedPattern}' that matched pattern '${pattern}' after ${timeout}ms`
@@ -304,21 +316,9 @@ browser.storage.onChanged.addListener(async (changes, namespace) => {
 	}
 });
 
-async function checkExtensionPause(isFirstRun: boolean) {
-	clearInterval(pauseIntervalId);
-	const localStorageApi = new LocalStorageApi();
-	const pausedUntil = await localStorageApi.GetByKey(StorageApi.EXTENSION_PAUSED_UNTIL_KEY);
-	if (pausedUntil && !isNaN(pausedUntil)) {
-		isExtensionPaused = pausedUntil - Date.now() > 0;
-		if (!isExtensionPaused) {
-			setIconEnabled();
-			await localStorageApi.RemoveKey(StorageApi.EXTENSION_PAUSED_UNTIL_KEY);
-		} else if (isFirstRun) {
-			//If the user closes the browser while the extension is paused, we need to update the icon accordingly upon first launch
-			setIconDisabled();
-		}
-	} else {
-		isExtensionPaused = false;
-	}
-	pauseIntervalId = setInterval(async () => { await checkExtensionPause(false); }, PAUSE_CHECK_INTERVAL_MS);
-}
+//We only listen for the following events so switching tabs/windows wakes the background worker so PauseStateHandler can fix the icon after a pause ends.
+//If the user stays on one page while the pause timer runs out, the icon may keep showing "paused" unfortunately due to the background worker going to sleep.
+//Alternative without Alarm permissions is keeping the background worker awake the entire duration of the pause but I wasn't sure if that was a good idea or not. 
+//Something to consider in the future: browser.runtime.getPlatformInfo() to keep all browsers awake during pauses.
+browser.tabs.onActivated.addListener(() => { });
+browser.windows.onFocusChanged.addListener(() => { }); //Only wakes the worker when switching between browser windows, not when returning from another app
