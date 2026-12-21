@@ -288,6 +288,13 @@ div:not(.new-row)>.r3.slick-cell:empty {
 	vertical-align: top; /*fixes header padding*/
 }
 
+.slick-cell > img:not(.option-icon) {
+	/*below styles vertically align icons to the row's center*/
+	vertical-align: middle;
+	position: relative;
+	top: -1px;
+}
+
 .debug-log {
 	color: var(--text-color);
 }
