@@ -299,7 +299,7 @@ browser.storage.onChanged.addListener(async (changes, namespace) => {
 	}
 });
 
-//Chrome only: fired when a tab is swapped for another one "due to prerendering or instant" (per Chrome's docs). Instant is long gone
+//Chrome only: fired when a tab is swapped for another one "due to prerendering or instant" (per Chrome's docs). 'Instant' is long gone
 //and modern prerendering activates pages in the same tab, so this event is probably dead now. Kept just in case.
 browser.tabs.onReplaced.addListener((addedTabId: number, removedTabId: number) => {
 	//Wait a bit so tabs.get() can find the replacement tab, it may not be available right when this event fires
@@ -318,6 +318,9 @@ browser.tabs.onReplaced.addListener((addedTabId: number, removedTabId: number) =
 //We only listen for the following events so switching tabs/windows wakes the background worker so PauseStateHandler can fix the icon after a pause ends.
 //If the user stays on one page while the pause timer runs out, the icon may keep showing "paused" unfortunately due to the background worker going to sleep.
 //Alternative without Alarm permissions is keeping the background worker awake the entire duration of the pause but I wasn't sure if that was a good idea or not. 
-//Something to consider in the future: browser.runtime.getPlatformInfo() to keep all browsers awake during pauses.
+//Consider in the future: browser.runtime.getPlatformInfo() to keep all browsers awake during pauses.
 browser.tabs.onActivated.addListener(() => { });
 browser.windows.onFocusChanged.addListener(() => { }); //Only wakes the worker when switching between browser windows, not when returning from another app
+
+//Note: We don't create a `onCreated` handler because only Chrome provides the url on that event via `tab.pendingUrl` and that is only set if the user ctrl/middle-click's links.
+//And even in that rare edge case there was no noticable difference than just relying on the `onUpdated` event.
