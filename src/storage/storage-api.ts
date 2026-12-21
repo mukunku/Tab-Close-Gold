@@ -43,7 +43,7 @@ export abstract class StorageApi {
         if (updateSaveDate) {
             optionsRaw[StorageApi.LAST_SAVE_DATE_KEY] = new Date().toISOString(); //UTC timezone
         }
-        this.browserStorageArea.set(optionsRaw);
+        await this.browserStorageArea.set(optionsRaw);
     }
 
     public static async getUserStorageType(): Promise<ChromeStorageType> {
