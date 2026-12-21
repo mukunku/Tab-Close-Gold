@@ -14,9 +14,9 @@ module.exports = (env, argv) => {
       ],
     },
     entry: {
-      'background': './background.js',
-      'options': './options.js',
-      'popup': './popup.js'
+      'background': './build/background.js',
+      'options': './build/options.js',
+      'popup': './build/popup.js'
     },
     output: {
       filename: '[name].bundle.js',

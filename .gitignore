@@ -7,4 +7,5 @@ node_modules
 *.zip
 *.license.txt
 publish
+build
 *.code-workspace

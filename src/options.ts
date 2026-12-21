@@ -5,12 +5,12 @@ import { MatchBy, UrlPattern } from "./storage/url-pattern";
 import 'slickgrid';
 
 //Following dependencies are needed for Slickgrid to work (webpack will bundle all of them into 'options.bundle.js')
-import './node_modules/slickgrid/lib/jquery-ui.min'; //this will cause an auto import of the latest jquery somehow..
-import './node_modules/slickgrid/lib/jquery.event.drag-2.3.0';
-import './node_modules/slickgrid/lib/jquery.event.drop-2.3.0';
-import './node_modules/slickgrid/slick.formatters';
-import './node_modules/slickgrid/slick.editors';
-import './node_modules/slickgrid/slick.grid';
+import 'slickgrid/lib/jquery-ui.min'; //this will cause an auto import of jquery
+import 'slickgrid/lib/jquery.event.drag-2.3.0';
+import 'slickgrid/lib/jquery.event.drop-2.3.0';
+import 'slickgrid/slick.formatters';
+import 'slickgrid/slick.editors';
+import 'slickgrid/slick.grid';
 
 import { LogLevel, LogRecord, Logger } from "./helpers/logger";
 import { ModalWindow } from "./helpers/modal-window";
