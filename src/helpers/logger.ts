@@ -141,7 +141,7 @@ export class Logger {
                 const isTakingTooMuchSpace = storageUsage.percentage >= 90 && logs.getBufferSize() > 1000 /* always keep some logs */
                 const hasFailedToSyncTooManyTimes = this.syncFailureCount >= Logger.SYNC_FAILURE_THRESHOLD;
                 if (isTakingTooMuchSpace || hasFailedToSyncTooManyTimes) {
-                    logs = new CircularLogBuffer<LogRecord>(Math.max(logs.getBufferSize() / 2, 10));
+                    logs = new CircularLogBuffer<LogRecord>(Math.max(Math.floor(logs.getBufferSize() / 2), 10));
                 }
 
                 let counter = 0;
