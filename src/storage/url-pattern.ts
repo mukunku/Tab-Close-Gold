@@ -9,7 +9,6 @@ export class UrlPattern {
     public static readonly MAX_DELAY_IN_MILLISECONDS = 30000;
     public static readonly MAX_LAST_HIT_LENGTH = 197; //We limit the lengths to avoid storing overly long strings (E.g. 2k+ characters)
 
-
     public enabled: boolean;
     public pattern: string;
     public isRegex: boolean;
@@ -55,13 +54,15 @@ export class UrlPattern {
         if (!url && !title) {
             return false;
         }
-        
-        return !!(url && (
+
+        const isSystemTab = !!(url && (
                 url.startsWith('chrome-extension:') || 
                 url.startsWith('chrome:') || 
                 url.startsWith('about:') || 
                 url.startsWith('moz-extension:') ||
-                url.startsWith('edge:')
+                url.startsWith('edge:') ||
+                url.startsWith('opera:') ||
+                url.startsWith('brave:')
             ) || (title && (
                 title === 'Tab Close Gold - Options' || 
                 title === 'New Tab' || 
@@ -74,6 +75,15 @@ export class UrlPattern {
                 title === 'Extensions - Tab Close Gold' ||
                 title.endsWith('/options.html')
             )));
+
+        //System pages that are safe to close, so users can block them.
+        if (isSystemTab && url && (
+                url.startsWith('chrome://whats-new')
+            )) {
+            return false;
+        }
+
+        return isSystemTab;
     }
 }
 
