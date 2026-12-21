@@ -64,7 +64,7 @@ async function inspectUrl(tab: browser.Tabs.Tab, changeInfo: browser.Tabs.OnUpda
 		}
 
 		//with great power comes great responsibility
-		if (UrlPattern.isSystemTab(tabUrl, tabTitle)) {
+		if (UrlPattern.isSystemTab(tabUrl ?? tab.url, tabTitle)) { //changeInfo.url is only set when the url changed, so use the tab's current url for title-only events
 			Logger.logTrace(`Skipping system tab with url '${tabUrl}' and title '${tabTitle}'`);
 			return;
 		}
