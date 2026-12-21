@@ -105,7 +105,6 @@ export class OptionsJS {
             id: "lastHitOn",
             sortable: true,
             resizable: false,
-            editor: Slick.Editors.Date,
             formatter: (row: any, cell: any, value: any, columndef: any, datacontext: any) => {
                 if (!value) {
                     return "";

@@ -69,7 +69,7 @@ textarea {
 
 #main-grid {
 	width: 100%;
-	height: 70%;
+	height: 70vh;
 	background: var(--background-color) !important;
 }
 
@@ -284,6 +284,10 @@ div:not(.new-row)>.r3.slick-cell:empty {
 	background: var(--background-color) !important;
 }
 
+.slick-header-column {
+	vertical-align: top; /*fixes header padding*/
+}
+
 .debug-log {
 	color: var(--text-color);
 }
@@ -298,5 +302,4 @@ div:not(.new-row)>.r3.slick-cell:empty {
 
 .error-log {
 	color: #F63E02;
-
 }
