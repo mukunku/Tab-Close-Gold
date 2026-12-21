@@ -35,7 +35,10 @@ export class PopupJS {
 
                 var keepRunning = true;
                 while (keepRunning) {
-                    var url = prompt("Confirm blacklist url", PopupJS.domain_from_url(currentTab.url!) || '');
+                    //Don't try guess domains for whitelisted system tabs as they will be incorrect
+                    const suggestion = UrlPattern.WHITELISTED_SYSTEM_URLS.find(page => currentTab.url!.startsWith(page))
+                        ?? PopupJS.domain_from_url(currentTab.url!);
+                    var url = prompt("Confirm blacklist url", suggestion || '');
                     if (url !== null) { //null => user hit cancel
                         if (url.trim()) {
                             if (url.length > 3) {

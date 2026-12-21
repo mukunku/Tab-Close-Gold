@@ -8,6 +8,9 @@ export class UrlPattern {
     public static readonly LAST_HIT_HISTORY_COUNT: number = 5;
     public static readonly MAX_DELAY_IN_MILLISECONDS = 30000;
     public static readonly MAX_LAST_HIT_LENGTH = 197; //We limit the lengths to avoid storing overly long strings (E.g. 2k+ characters)
+    public static readonly WHITELISTED_SYSTEM_URLS: string[] = [ //System pages that users are allowed to block
+        'chrome://whats-new'
+    ];
 
     public enabled: boolean;
     public pattern: string;
@@ -77,9 +80,7 @@ export class UrlPattern {
             )));
 
         //System pages that are safe to close, so users can block them.
-        if (isSystemTab && url && (
-                url.startsWith('chrome://whats-new')
-            )) {
+        if (isSystemTab && url && UrlPattern.WHITELISTED_SYSTEM_URLS.some(page => url.startsWith(page))) {
             return false;
         }
 
