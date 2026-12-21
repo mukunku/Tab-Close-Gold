@@ -22,27 +22,33 @@ browser.tabs.onUpdated.addListener(async (tabId: number, changeInfo: browser.Tab
 	await inspectUrl(tab, changeInfo);
 });
 
-const regexpCache = new Map<string, RegExp>();
+const regexpCache = new Map<string, RegExp | null>(); //null = invalid regex
 function containsString(input?: string, searchPattern?: string, isRegex?: boolean): boolean {
 	if (!input || !searchPattern) {
 		return false;
 	}
 
-	var isHit = false;
 	if (!isRegex) {
-		isHit = input.indexOf(searchPattern) >= 0;
+		return input.indexOf(searchPattern) >= 0;
 	} else {
 		let regex = regexpCache.get(searchPattern);
-		if (!regex) {
-			regex = new RegExp(searchPattern);
+		if (regex === null) {
+			return false; //invalid regex
+		}
+
+		if (regex === undefined) {
+			try {
+				regex = new RegExp(searchPattern);
+			} catch (error: any) {
+				//we shouldn't have invalid regexes since the ui validates them but just to be safe.
+				regex = null;
+				Logger.logError(`Skipping invalid regex pattern '${searchPattern}': ${error?.message || ""}`);
+			}
 			regexpCache.set(searchPattern, regex);
 		}
 
-		if (input.search(regex) >= 0) {
-			isHit = true;
-		}
+		return !!regex && input.search(regex) >= 0;
 	}
-	return isHit;
 }
 
 async function inspectUrl(tab: browser.Tabs.Tab, changeInfo: browser.Tabs.OnUpdatedChangeInfoType): Promise<void> {
