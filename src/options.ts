@@ -519,15 +519,25 @@ ${error.message}`;
 
         //make slickgrid checkboxes more responsive
         $('#main-grid').on('blur', 'input.editor-checkbox', function () {
-            Slick.GlobalEditorLock.commitCurrentEdit();
+            const editor = this;
+            //HACK: Not sure if this is a good idea but it greatly improves the user experience imo.
+            //Fixes tab navigation for Chrome as well.
+            setTimeout(() => {
+                // @ts-ignore: IsActive() works without parameters but it's not in the type file.
+                if (editor.isConnected && Slick.GlobalEditorLock.isActive()) {
+                    Slick.GlobalEditorLock.commitCurrentEdit();
+                }
+            });
         });
 
         //do the same for textboxes
-        $('#main-grid').on('blur', 'input.editor-text', function (test) {
+        $('#main-grid').on('blur', 'input.editor-text', function () {
+            const editor = this;
             //HACK: Not sure if this is a good idea but it greatly improves the user experience imo.
+            //Fixes tab navigation for Chrome as well.
             setTimeout(() => {
                 // @ts-ignore: IsActive() works without parameters but it's not in the type file.
-                if (Slick.GlobalEditorLock.isActive()) {
+                if (editor.isConnected && Slick.GlobalEditorLock.isActive()) {
                     Slick.GlobalEditorLock.commitCurrentEdit();
                 }
             });
