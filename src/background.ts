@@ -22,13 +22,6 @@ browser.tabs.onUpdated.addListener(async (tabId: number, changeInfo: browser.Tab
 	await inspectUrl(tab, changeInfo);
 });
 
-browser.tabs.onReplaced.addListener((addedTabId: number, removedTabId: number) => {
-	setTimeout(async () => {
-		let tab = await browser.tabs.get(addedTabId);
-		await inspectUrl(tab, { url: tab.url, title: tab.title } as browser.Tabs.OnUpdatedChangeInfoType);
-	}, 10);
-});
-
 const regexpCache = new Map<string, RegExp>();
 function containsString(input?: string, searchPattern?: string, isRegex?: boolean): boolean {
 	if (!input || !searchPattern) {
@@ -304,6 +297,22 @@ browser.storage.onChanged.addListener(async (changes, namespace) => {
 	} catch (error: any) {
 		Logger.logError(`Error in browser.storage.onChanged.addListener: ${error.message}`);
 	}
+});
+
+//Chrome only: fired when a tab is swapped for another one "due to prerendering or instant" (per Chrome's docs). Instant is long gone
+//and modern prerendering activates pages in the same tab, so this event is probably dead now. Kept just in case.
+browser.tabs.onReplaced.addListener((addedTabId: number, removedTabId: number) => {
+	//Wait a bit so tabs.get() can find the replacement tab, it may not be available right when this event fires
+	setTimeout(async () => {
+		try {
+			let tab = await browser.tabs.get(addedTabId);
+			await inspectUrl(tab, { url: tab.url, title: tab.title } as browser.Tabs.OnUpdatedChangeInfoType);
+		} catch (error: any) {
+			if (!IsTabDoesNotExistError(error)) {
+				Logger.logError(`Error while inspecting replaced tab ${addedTabId}: ${error?.message || ""}`);
+			}
+		}
+	}, 10);
 });
 
 //We only listen for the following events so switching tabs/windows wakes the background worker so PauseStateHandler can fix the icon after a pause ends.
