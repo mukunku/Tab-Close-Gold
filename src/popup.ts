@@ -111,7 +111,13 @@ export class PopupJS {
             newConfig.lastHitOn = new Date();
 
             configs.push(newConfig);
-            await storageApi.saveSettings(configs, true);
+            try {
+                await storageApi.saveSettings(configs, true);
+            } catch (error: any) {
+                alert(`Could not save the url.\n${error?.message || ""}`);
+                return; //leave the tab open since the url wasn't saved
+            }
+
             let tabs = await browser.tabs.query({ windowType: 'normal' });
             if (tabs.length === 1) {
                 //If this is the only tab, lets not close the tab in order to prevent an infinite loop which can happen in rare cases
