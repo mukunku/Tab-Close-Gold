@@ -5,9 +5,7 @@ import { MatchBy, UrlPattern } from "./storage/url-pattern";
 import 'slickgrid';
 
 //Following dependencies are needed for Slickgrid to work (webpack will bundle all of them into 'options.bundle.js')
-import 'slickgrid/lib/jquery-ui.min'; //this will cause an auto import of jquery
 import 'slickgrid/lib/jquery.event.drag-2.3.0';
-import 'slickgrid/lib/jquery.event.drop-2.3.0';
 import 'slickgrid/slick.formatters';
 import 'slickgrid/slick.editors';
 import 'slickgrid/slick.grid';
