@@ -199,14 +199,15 @@ export class LogRecord {
     public renderHtml() {
         let boldify = (input: string) => `<b>${input}</b>`;
 
+        const message = LogRecord.makeSafe(this.message);
         if (this.type === LogLevel.Debug) {
-            return `<p class="debug-log">${LogRecord.timestampMessage(`[DEBUG] ${this.message}`, new Date(this.date), boldify)}</p>`;
+            return `<p class="debug-log">${LogRecord.timestampMessage(`[DEBUG] ${message}`, new Date(this.date), boldify)}</p>`;
         } else if (this.type === LogLevel.Warning) {
-            return `<p class="warning-log">${LogRecord.timestampMessage(`[WARN ] ${this.message}`, new Date(this.date), boldify)}</p>`;
+            return `<p class="warning-log">${LogRecord.timestampMessage(`[WARN ] ${message}`, new Date(this.date), boldify)}</p>`;
         } else if (this.type === LogLevel.Error) {
-            return `<p class="error-log">${LogRecord.timestampMessage(`[ERROR] ${this.message}`, new Date(this.date), boldify)}</p>`;
+            return `<p class="error-log">${LogRecord.timestampMessage(`[ERROR] ${message}`, new Date(this.date), boldify)}</p>`;
         } else {
-            return `<p class="trace-log">${LogRecord.timestampMessage(`[TRACE] ${this.message}`, new Date(this.date), boldify)}</p>`;
+            return `<p class="trace-log">${LogRecord.timestampMessage(`[TRACE] ${message}`, new Date(this.date), boldify)}</p>`;
         }
     }
 
@@ -226,6 +227,10 @@ export class LogRecord {
 
         //we need to do this so the object has its functions attached
         return Object.assign(new LogRecord('', LogLevel.Trace), deserializedObject);
+    }
+
+    private static makeSafe(message: string): string {
+        return message.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     }
 }
 
