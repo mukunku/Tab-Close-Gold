@@ -744,6 +744,15 @@ ${error.message}`;
         });
 
         const isRegexCheckbox = new CheckboxOption("Is RegEx?", gridRow.isRegex, async (checked: boolean) => {
+            if (checked) {
+                try {
+                    new RegExp(gridRow.pattern);
+                } catch {
+                    alert("Your pattern is not a valid regular expression.");
+                    $(`#${isRegexCheckbox.id}`).prop('checked', false); //untick it since we didn't save anything
+                    return;
+                }
+            }
             gridRow.isRegex = checked;
             await saveSettings();
         }, 'user-select: none;');
