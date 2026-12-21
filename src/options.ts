@@ -458,10 +458,11 @@ ${error.message}`;
                         let promptText = prompt("Warning: all your settings will be deleted. Type 'delete all' below to confirm deletion:") || '';
                         if (promptText.toLowerCase().replaceAll("'", "") === "delete all") {
                             const storageApi = await StorageApiFactory.getStorageApi();
-                            storageApi.clearAllSettings();
+                            const clearingPromise = storageApi.clearAllSettings();
 
                             //TODO: Logger is not thread-safe. So we can only have one writer in the entire application: background.ts
                             alert("All settings cleared");
+                            await clearingPromise;
                             location.reload();
                         } else {
                             menu?.remove();
