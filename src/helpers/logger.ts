@@ -1,5 +1,5 @@
-import { Mutex } from "async-mutex";
 import { LocalStorageApi } from "../storage/storage-api.local";
+import { SessionStorageApi } from "../storage/storage-api.session";
 import { CircularLogBuffer } from "./circular-log-buffer";
 import { Environment } from "./env";
 import { Queue } from "./queue";
@@ -12,8 +12,7 @@ export class Logger {
     private static readonly LOGS_PER_SYNC_BATCH_SIZE: number = 1000;
 
     private static instance: Logger;
-    private static mutex: Mutex = new Mutex();
-    private storage: LocalStorageApi;
+    private storage: SessionStorageApi;
     private queue: Queue<LogRecord>;
     private intervalId: ReturnType<typeof setInterval>;
     private syncFailureCount: number = 0;
@@ -24,7 +23,7 @@ export class Logger {
         this.readonly = readonly;
         this.queue = new Queue<LogRecord>();
         this.intervalId = 0 as unknown as ReturnType<typeof setInterval>
-        this.storage = new LocalStorageApi();
+        this.storage = new SessionStorageApi(); //Store logs for only the current session
 
         if (readonly) {
             this.minLogLevel = LogLevel.None;
@@ -35,23 +34,17 @@ export class Logger {
             this.minLogLevel = LogLevel.Debug | LogLevel.Warning | LogLevel.Error;
         }
 
-        //Clear out any old logs (we could persist logs for a long time but i feel like this is more tidy)
-        this.setLogBuffer(new CircularLogBuffer<LogRecord>(Logger.KEEP_LAST_N_LOGS)).then(() => {
-            //Flush logs to storage regularly 
-            this.intervalId = setInterval(() => this.flush(), Logger.FLUSH_INTERVAL_MS);
-        });
+        //Flush logs to storage regularly. The buffer only keeps the last KEEP_LAST_N_LOGS entries so old logs drop off on their own.
+        this.intervalId = setInterval(() => this.flush(), Logger.FLUSH_INTERVAL_MS);
+
+        //TODO: remove in a future version. Logs used to be kept in local storage, so delete what older versions left behind
+        new LocalStorageApi().RemoveKey(Logger.SESSION_LOGS_KEY).catch((error: any) => console.error(error?.message));
     }
 
     public static async getInstance(): Promise<Logger> {
+        //No await between the check and the assignment so concurrent callers always get the same instance
         if (!Logger.instance) {
-            const release: Function = await Logger.mutex.acquire();
-            try {
-                if (!Logger.instance) {
-                    Logger.instance = new Logger(false);
-                }
-            } finally {
-                release();
-            }
+            Logger.instance = new Logger(false);
         }
         return Logger.instance;
     }
