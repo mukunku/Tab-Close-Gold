@@ -87,15 +87,9 @@ export class PopupJS {
     }
 
     private static domain_from_url(url: string): string | null {
-        let result = null;
-        let match;
-        if (match = url.match(/^(?:https?:\/\/)?(?:[^@\n]+@)?(?:www\.)?([^:\/\n\?\=]+)/im)) {
-            result = match[1]
-            if (match = result.match(/^[^\.]+\.(.+\..+)$/)) {
-                result = match[1]
-            }
-        }
-        return result;
+        //Only drop "www." and suggest the rest of the hostname.
+        const match = url.match(/^(?:https?:\/\/)?(?:[^@\n]+@)?(?:www\.)?([^:\/\n\?\=]+)/im);
+        return match ? match[1] : null;
     }
 
     private async saveNewUrlToStorage(url: string, tabId: number, fullUrl: string): Promise<void> {
