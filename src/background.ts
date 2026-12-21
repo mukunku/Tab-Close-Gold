@@ -164,8 +164,12 @@ async function inspectUrl(tab: browser.Tabs.Tab, changeInfo: browser.Tabs.OnUpda
 					);
 				}, timeout);
 			} else { // close the tab immediately
+				//A tab with with an index greater than zero hopefully can't be the last tab, so let's skip the slow tab count check in that case.
+				//Delayed closes can't rely on the tab index so we don't short-circuit there like we do here.
+				const dontCloseLastTab = periodicSettingSyncer.dontCloseLastTab && tab.index === 0;
+
 				await attemptTabClose(
-					tabId!, periodicSettingSyncer.dontCloseLastTab, matchedBy, matchedPattern, pattern, saveHit,
+					tabId!, dontCloseLastTab, matchedBy, matchedPattern, pattern, saveHit,
 					`${matchedBy} '${matchedPattern}' matched pattern '${pattern}'. Tab has been closed.`
 				);
 			}
@@ -264,7 +268,7 @@ function getTabLock(tabId: number): Mutex {
 }
 
 browser.storage.onChanged.addListener(async (changes, namespace) => {
-	if (namespace !== "sync") {
+	if (namespace !== "sync" && namespace !== "local") {
 		return;
 	}
 
@@ -280,7 +284,7 @@ browser.storage.onChanged.addListener(async (changes, namespace) => {
 			} else if (key === StorageApi.DONT_CLOSE_LAST_TAB_KEY) {
 				const logger = await Logger.getInstance();
 				let periodicSettingSyncer = await PeriodicSettingSyncer.getInstance(logger);
-				periodicSettingSyncer.dontCloseLastTab = newValue as boolean;
+				periodicSettingSyncer.dontCloseLastTab = newValue !== false; //default to true when the key is removed (e.g. factory reset)
 			}
 
 			if (key?.startsWith("config-")) {
