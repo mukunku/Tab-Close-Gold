@@ -163,8 +163,11 @@ async function inspectUrl(tab: browser.Tabs.Tab, changeInfo: browser.Tabs.OnUpda
 					);
 				}, timeout);
 			} else { // close the tab immediately
-				//A tab with an index greater than zero hopefully can't be the last tab, so let's skip the slow tab count check in that case.
-				//Delayed closes can't rely on the tab index so we don't short-circuit there like we do here.
+				//A tab with an index greater than zero has at least one other tab in its window, so it can't be the last tab. Skip the slow tab count check in that case.
+				//tab.index is from when the event fired, but only a few ms pass before we close the tab. The only way the other tabs disappear in that time
+				//is if they're being auto-closed at the same moment too (e.g. a restored window where every tab is blocked). Checking the tab count
+				//wouldn't prevent that either, because concurrent closes can all see the other tabs before any of them is removed.
+				//Delayed closes can't rely on the tab index (the tab may have moved during the delay) so we don't short-circuit there like we do here.
 				const dontCloseLastTab = periodicSettingSyncer.dontCloseLastTab && tab.index === 0;
 
 				await attemptTabClose(
