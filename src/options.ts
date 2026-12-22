@@ -306,25 +306,38 @@ ${error.message}`;
                 var importConfig: any[] = JSON.parse(jsonToImport);
                 let existingConfigs: UrlPattern[] = this.slickgrid.getData();
                 let importedCount = 0;
+                let skippedCount = 0;
                 for (let i = 0; i < importConfig.length; i++) {
                     const config = importConfig[i];
 
-                    if (config && config.pattern && config.pattern.trim()) {
-                        const matchBy: string = config.matchBy || MatchBy[MatchBy.Url];
-                        let urlPattern = new UrlPattern(config.pattern,
-                            !!config.isRegex, 
-                            MatchBy[matchBy as keyof typeof MatchBy]);
-
-                        urlPattern.enabled = config.enabled === false ? false : true;
-                        urlPattern.delayInMs = Math.min(UrlPattern.MAX_DELAY_IN_MILLISECONDS, config.delayInMs || 0);
-
-                        //only add the pattern if it doesn't already exist.
-                        if (existingConfigs.filter(ec => ec.pattern === urlPattern.pattern
-                            && ec.isRegex === urlPattern.isRegex 
-                            && ec.matchBy === urlPattern.matchBy).length === 0) {
-                            existingConfigs.push(urlPattern);
-                            importedCount++;
+                    let isValidPattern = !!(config && config.pattern && config.pattern.trim());
+                    if (isValidPattern && config.isRegex) {
+                        try {
+                            new RegExp(config.pattern.trim());
+                        } catch {
+                            isValidPattern = false;
                         }
+                    }
+
+                    if (!isValidPattern) {
+                        skippedCount++;
+                        continue;
+                    }
+
+                    const matchBy: string = config.matchBy || MatchBy[MatchBy.Url];
+                    let urlPattern = new UrlPattern(config.pattern,
+                        !!config.isRegex, 
+                        MatchBy[matchBy as keyof typeof MatchBy]);
+
+                    urlPattern.enabled = config.enabled === false ? false : true;
+                    urlPattern.delayInMs = Math.min(UrlPattern.MAX_DELAY_IN_MILLISECONDS, config.delayInMs || 0);
+
+                    //only add the pattern if it doesn't already exist.
+                    if (existingConfigs.filter(ec => ec.pattern === urlPattern.pattern
+                        && ec.isRegex === urlPattern.isRegex 
+                        && ec.matchBy === urlPattern.matchBy).length === 0) {
+                        existingConfigs.push(urlPattern);
+                        importedCount++;
                     }
                 }
 
@@ -336,11 +349,11 @@ ${error.message}`;
                     await this.saveSettings();
                 }
 
-                if (importedCount == 1) {
-                    alert(`1 new record imported`);
-                } else {
-                    alert(`${importedCount} new records imported`);
+                let message = `${importedCount} new record${importedCount === 1 ? '' : 's'} imported`;
+                if (skippedCount > 0) {
+                    message += `\nSkipped ${skippedCount} invalid search pattern${skippedCount === 1 ? '' : 's'}`;
                 }
+                alert(message);
             }
             catch (error: any) {
                 const errorMessage = `Config was not in the correct format. Import failed!
