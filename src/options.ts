@@ -324,10 +324,9 @@ ${error.message}`;
                         continue;
                     }
 
-                    const matchBy: string = config.matchBy || MatchBy[MatchBy.Url];
                     let urlPattern = new UrlPattern(config.pattern,
                         !!config.isRegex, 
-                        MatchBy[matchBy as keyof typeof MatchBy]);
+                        OptionsJS.parseMatchBy(config.matchBy));
 
                     urlPattern.enabled = config.enabled === false ? false : true;
                     urlPattern.delayInMs = Math.min(UrlPattern.MAX_DELAY_IN_MILLISECONDS, config.delayInMs || 0);
@@ -606,6 +605,14 @@ ${error.message}`;
         this.slickgrid?.flashCell(rowIndex,
             this.slickgrid.getColumns().findIndex(c => c.id === "pattern"),
             200);
+    }
+
+    //Ignores casing, spaces and underscores, so "url or title" matches Url_or_Title. Anything unknown becomes Url.
+    private static parseMatchBy(value: unknown): MatchBy {
+        const normalize = (text: string) => text.toLowerCase().replace(/[\s_]/g, '');
+        //isNaN skips the enum's reverse mapping keys ("0", "1", "2"), which map to names instead of numbers
+        const name = Object.keys(MatchBy).find(key => isNaN(Number(key)) && normalize(key) === normalize(String(value)));
+        return name ? MatchBy[name as keyof typeof MatchBy] : MatchBy.Url;
     }
 
     private async updateStorageUsageProgressBar(storageType?: ChromeStorageType): Promise<void> {
