@@ -163,7 +163,7 @@ async function inspectUrl(tab: browser.Tabs.Tab, changeInfo: browser.Tabs.OnUpda
 					);
 				}, timeout);
 			} else { // close the tab immediately
-				//A tab with with an index greater than zero hopefully can't be the last tab, so let's skip the slow tab count check in that case.
+				//A tab with an index greater than zero hopefully can't be the last tab, so let's skip the slow tab count check in that case.
 				//Delayed closes can't rely on the tab index so we don't short-circuit there like we do here.
 				const dontCloseLastTab = periodicSettingSyncer.dontCloseLastTab && tab.index === 0;
 
@@ -329,4 +329,4 @@ browser.tabs.onActivated.addListener(() => { });
 browser.windows.onFocusChanged.addListener(() => { }); //Only wakes the worker when switching between browser windows, not when returning from another app
 
 //Note: We don't create a `onCreated` handler because only Chrome provides the url on that event via `tab.pendingUrl` and that is only set if the user ctrl/middle-click's links.
-//And even in that rare edge case there was no noticable difference than just relying on the `onUpdated` event.
+//And even in that rare edge case there was no noticeable difference than just relying on the `onUpdated` event.
