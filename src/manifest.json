@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "Tab Close Gold",
   "version": "3.3.0.0",
+  "minimum_chrome_version": "102",
   "permissions": [
     "tabs",
     "storage"
