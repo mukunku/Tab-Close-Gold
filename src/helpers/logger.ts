@@ -5,9 +5,9 @@ import { Environment } from "./env";
 import { Queue } from "./queue";
 
 export class Logger {
-    public static readonly KEEP_LAST_N_LOGS: number = 5000;
+    public static readonly KEEP_LAST_N_LOGS: number = 1200;
     private static readonly SESSION_LOGS_KEY: string = 'session-logs';
-    private static readonly FLUSH_INTERVAL_MS: number = 2000;
+    private static readonly FLUSH_INTERVAL_MS: number = 2500;
     private static readonly SYNC_FAILURE_THRESHOLD: number = 5;
     private static readonly LOGS_PER_SYNC_BATCH_SIZE: number = 1000;
 
@@ -134,13 +134,10 @@ export class Logger {
 
         try {
             try {
-                const storageUsage = await this.storage.getStorageUsage();
                 let logs = await this.getLogBuffer();
 
-                //Check if we need to downsize due to storage issues
-                const isTakingTooMuchSpace = storageUsage.percentage >= 90 && logs.getBufferSize() > 1000 /* always keep some logs */
                 const hasFailedToSyncTooManyTimes = this.syncFailureCount >= Logger.SYNC_FAILURE_THRESHOLD;
-                if (isTakingTooMuchSpace || hasFailedToSyncTooManyTimes) {
+                if (hasFailedToSyncTooManyTimes) {
                     logs = new CircularLogBuffer<LogRecord>(Math.max(Math.floor(logs.getBufferSize() / 2), 10));
                 }
 
@@ -186,12 +183,15 @@ export class Logger {
 }
 
 export class LogRecord {
+    private static readonly MAX_MESSAGE_LENGTH = 500; //For safety
+
     public readonly message: string;
     public readonly type: LogLevel;
     public readonly date: number;
 
     constructor(message: string, type: LogLevel) {
-        this.message = message || '~';
+        message = message || '~';
+        this.message = message.length > LogRecord.MAX_MESSAGE_LENGTH ? `${message.substring(0, LogRecord.MAX_MESSAGE_LENGTH)}...` : message;
         this.type = type || LogLevel.Trace;
         this.date = new Date().getTime();
     }
