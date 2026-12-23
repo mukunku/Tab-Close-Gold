@@ -29,7 +29,7 @@ export class PopupJS {
 
                 if (UrlPattern.isSystemTab(currentTab.url!, null)) {
                     alert("Can't blacklist this page");
-                    window.close();
+                    await PopupJS.closePopup(currentTab.windowId);
                     return;
                 }
 
@@ -54,7 +54,7 @@ export class PopupJS {
                         keepRunning = false;
                     }
                 }
-                window.close();
+                await PopupJS.closePopup(currentTab.windowId);
             }
         });
 
@@ -84,6 +84,15 @@ export class PopupJS {
         setInterval(async () => {
             this.renderPauseTimeLeft();
         }, 999);
+    }
+
+    private static async closePopup(windowId: number | undefined): Promise<void> {
+        if (windowId && !Environment.isFirefox()) {
+            //On Windows, closing Chrome's popup after a native dialog (alert/prompt) can bring another app's window to the front.
+            //Focusing the browser window first keeps it in front.
+            await browser.windows.update(windowId, { focused: true });
+        }
+        window.close();
     }
 
     private static domain_from_url(url: string): string | null {
