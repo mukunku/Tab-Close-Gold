@@ -12,7 +12,8 @@
   },
   "description": "Tired of unwanted popups? Leftover launcher tabs got you down? Want a simple extension to auto close tabs? Then look no further!",
   "icons": {
-    "128": "icon128.png"
+    "32": "icons/icon32.png",
+    "128": "icons/icon128.png"
   },
   "author": "mukunku",
   "background": {
@@ -25,9 +26,9 @@
   },
   "action": {
     "default_icon": {
-      "128": "icon128.png"
+      "32": "icons/icon32.png",
+      "128": "icons/icon128.png"
     },
-    "default_title": "Tab Close Gold",
     "default_popup": "popup.html"
   },
   "browser_specific_settings": {

@@ -26,14 +26,12 @@ export class Environment {
         return Environment.getEnvironment() === RuntimeEnvironment.Development;
     }
 
-    private static _isFirefox: boolean | null = null;
-
     public static isFirefox(): boolean {
-        if (Environment._isFirefox === null) {
-            //This lookup is fast but I wanted to cache it anyway to be extra safe
-            Environment._isFirefox = !!browser.runtime.getManifest().browser_specific_settings?.gecko;
-        }
-        return Environment._isFirefox;
+        return !!browser.runtime.getManifest().browser_specific_settings?.gecko;
+    }
+
+    public static getExtensionName(): string {
+        return browser.runtime.getManifest().name;
     }
 
     public static prefersDarkMode(): boolean {

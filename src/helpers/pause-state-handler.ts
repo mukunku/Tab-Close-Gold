@@ -1,6 +1,7 @@
 import { StorageApi } from "../storage/storage-api";
 import { LocalStorageApi } from "../storage/storage-api.local";
 import * as browser from "webextension-polyfill";
+import { Environment } from "./env";
 
 //Single owner of the extension's pause state and the toolbar icon that reflects it.
 //Each instance keeps itself up to date through storage.onChanged, so pausing/resuming from any page
@@ -121,12 +122,14 @@ export class PauseStateHandler {
     }
 
     private setIconEnabled(): void {
-        browser.action.setIcon({ path: "./icon128.png" } as browser.Action.SetIconDetailsType);
+        browser.action.setIcon({ path: { "32": "./icons/icon32.png", "128": "./icons/icon128.png" } } as browser.Action.SetIconDetailsType);
         browser.action.setPopup({ popup: "./popup.html" } as browser.Action.SetPopupDetailsType);
+        browser.action.setTitle({ title: Environment.getExtensionName() });
     }
 
     private setIconDisabled(): void {
-        browser.action.setIcon({ path: "./icon128-disabled.png" } as browser.Action.SetIconDetailsType);
+        browser.action.setIcon({ path: { "32": "./icons/icon32-disabled.png", "128": "./icons/icon128-disabled.png" } } as browser.Action.SetIconDetailsType);
         browser.action.setPopup({ popup: "./popup.html?paused" } as browser.Action.SetPopupDetailsType);
+        browser.action.setTitle({ title: `${Environment.getExtensionName()} - Paused` });
     }
 }
