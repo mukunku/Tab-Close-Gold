@@ -26,8 +26,14 @@ export class Environment {
         return Environment.getEnvironment() === RuntimeEnvironment.Development;
     }
 
+    private static _isFirefox: boolean | null = null;
+
     public static isFirefox(): boolean {
-        return !Object.prototype.hasOwnProperty.call(browser.storage.local, "QUOTA_BYTES"); //QUOTA_BYTES is undefined in Firefox
+        if (Environment._isFirefox === null) {
+            //This lookup is fast but I wanted to cache it anyway to be extra safe
+            Environment._isFirefox = !!browser.runtime.getManifest().browser_specific_settings?.gecko;
+        }
+        return Environment._isFirefox;
     }
 
     public static prefersDarkMode(): boolean {
