@@ -7,7 +7,7 @@ import { Queue } from "./queue";
 export class Logger {
     public static readonly KEEP_LAST_N_LOGS: number = 1200;
     private static readonly SESSION_LOGS_KEY: string = 'session-logs';
-    private static readonly FLUSH_INTERVAL_MS: number = 2500;
+    private static readonly FLUSH_INTERVAL_MS: number = 2000;
     private static readonly SYNC_FAILURE_THRESHOLD: number = 5;
     private static readonly LOGS_PER_SYNC_BATCH_SIZE: number = 1000;
 
@@ -16,6 +16,7 @@ export class Logger {
     private queue: Queue<LogRecord>;
     private intervalId: ReturnType<typeof setInterval>;
     private syncFailureCount: number = 0;
+    private logBuffer: CircularLogBuffer<LogRecord> | null = null;
     public minLogLevel: LogLevel;
     public readonly readonly: boolean = false;
 
@@ -139,6 +140,7 @@ export class Logger {
                 const hasFailedToSyncTooManyTimes = this.syncFailureCount >= Logger.SYNC_FAILURE_THRESHOLD;
                 if (hasFailedToSyncTooManyTimes) {
                     logs = new CircularLogBuffer<LogRecord>(Math.max(Math.floor(logs.getBufferSize() / 2), 10));
+                    this.logBuffer = logs; //replace the cached buffer with the smaller one
                 }
 
                 let counter = 0;
@@ -150,7 +152,7 @@ export class Logger {
                     }
                 }
 
-                await this.setLogBuffer(logs);
+                await this.saveLogBuffer();
                 this.syncFailureCount = 0;
             } catch (error: any) {
                 this.syncFailureCount++;
@@ -159,6 +161,7 @@ export class Logger {
 
             if (this.syncFailureCount > Logger.SYNC_FAILURE_THRESHOLD * 2) {
                 //Try something drastic. Not sure if we'll ever get to this state but just want to be extra safe
+                this.logBuffer = null;
                 await this.storage.clearAllSettings();
                 console.error("Tab Close Gold - Logging doesn't seem to be working correctly. Please try restarting your browser.");
             }
@@ -168,17 +171,27 @@ export class Logger {
     }
 
     private async getLogBuffer(): Promise<CircularLogBuffer<LogRecord>> {
+        //We only ever have one Log writer: the background worker. To save on storage read time, we cache the log buffer in that case.
+        //But for readonly cases (e.g. options.ts) we want to always read fresh from storage.
+        if (this.logBuffer && !this.readonly) {
+            return this.logBuffer;
+        }
+
         let logs = await this.storage.GetByKey(Logger.SESSION_LOGS_KEY) as CircularLogBuffer<LogRecord>;
 
         if (!logs) {
             logs = new CircularLogBuffer<LogRecord>(Logger.KEEP_LAST_N_LOGS);
         }
 
-        return CircularLogBuffer.instantiate(logs);
+        this.logBuffer = CircularLogBuffer.instantiate(logs);
+        return this.logBuffer;
     }
 
-    private async setLogBuffer(logBuffer: CircularLogBuffer<LogRecord> ) {
-        await this.storage.SetByKey(Logger.SESSION_LOGS_KEY, logBuffer);
+    private async saveLogBuffer(): Promise<void> {
+        if (!this.logBuffer) {
+            throw new Error("Log buffer was not loaded"); //can't happen: flush() always calls getLogBuffer() first
+        }
+        await this.storage.SetByKey(Logger.SESSION_LOGS_KEY, this.logBuffer);
     }
 }
 
