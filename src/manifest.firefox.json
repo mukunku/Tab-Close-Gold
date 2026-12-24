@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tab Close Gold",
-  "version": "3.2.1.0",
+  "version": "3.3.0.0",
   "permissions": [
     "tabs",
     "storage"
@@ -12,7 +12,8 @@
   },
   "description": "Tired of unwanted popups? Leftover launcher tabs got you down? Want a simple extension to auto close tabs? Then look no further!",
   "icons": {
-    "128": "icon128.png"
+    "32": "icons/icon32.png",
+    "128": "icons/icon128.png"
   },
   "author": "mukunku",
   "background": {
@@ -25,15 +26,15 @@
   },
   "action": {
     "default_icon": {
-      "128": "icon128.png"
+      "32": "icons/icon32.png",
+      "128": "icons/icon128.png"
     },
-    "default_title": "Tab Close Gold",
     "default_popup": "popup.html"
   },
   "browser_specific_settings": {
     "gecko": {
       "id": "tabclosegold@mukunku.com",
-      "strict_min_version": "109.0",
+      "strict_min_version": "115.0",
       "data_collection_permissions": {
         "required": [
           "none"

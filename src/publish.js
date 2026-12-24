@@ -14,11 +14,11 @@ async function main() {
     copyFilesByExtension(".bundle.js", __dirname, "publish");
     copyFilesByExtension(".html", __dirname, "publish");
     copyFilesByExtension(".css", __dirname, "publish");
-    copyFilesByExtension(".png", __dirname, "publish");
 
     fs.cpSync("manifest.json", "publish/manifest.json");
     fs.cpSync("lib", "publish/lib", { recursive: true });
     fs.cpSync("images", "publish/images", { recursive: true });
+    fs.cpSync("icons", "publish/icons", { recursive: true });
 
     console.log("Packaging...");
 

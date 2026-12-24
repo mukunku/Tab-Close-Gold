@@ -107,6 +107,11 @@ export class LinkButton implements IOption {
     }
 }
 
+//jQuery has no 'remove' event of its own (jQuery UI used to add it). This hook runs when an element with a 'remove' handler is removed from the page.
+$.event.special.remove = {
+    remove: (handleObj: any) => handleObj.handler()
+};
+
 export class ContextMenu {
     private options: IOption[];
     private onRemove?: Function;

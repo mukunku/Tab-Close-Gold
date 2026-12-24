@@ -39,7 +39,8 @@ export class CircularLogBuffer<T> {
       }
     } else {
       for (let i = 0; i < this.size; i++) {
-        let index = (this.size + (this.tail - i)) % this.size;
+        //tail is where the next value will be written, so the newest value is right before it
+        let index = (this.tail - 1 - i + this.capacity) % this.capacity;
         yield this.storage[index];
       }
     }

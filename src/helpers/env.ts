@@ -27,7 +27,11 @@ export class Environment {
     }
 
     public static isFirefox(): boolean {
-        return !Object.prototype.hasOwnProperty.call(browser.storage.local, "QUOTA_BYTES"); //QUOTA_BYTES is undefined in Firefox
+        return !!browser.runtime.getManifest().browser_specific_settings?.gecko;
+    }
+
+    public static getExtensionName(): string {
+        return browser.runtime.getManifest().name;
     }
 
     public static prefersDarkMode(): boolean {

@@ -8,7 +8,9 @@ export class UrlPattern {
     public static readonly LAST_HIT_HISTORY_COUNT: number = 5;
     public static readonly MAX_DELAY_IN_MILLISECONDS = 30000;
     public static readonly MAX_LAST_HIT_LENGTH = 197; //We limit the lengths to avoid storing overly long strings (E.g. 2k+ characters)
-
+    public static readonly WHITELISTED_SYSTEM_URLS: string[] = [ //System pages that users are allowed to block
+        'chrome://whats-new'
+    ];
 
     public enabled: boolean;
     public pattern: string;
@@ -21,7 +23,7 @@ export class UrlPattern {
 
     constructor(pattern: string, isRegex: boolean, matchBy: MatchBy) {
         this.enabled = true;
-        this.pattern = pattern;
+        this.pattern = pattern.trim(); //We currently don't allow leading/trailing spaces. parseSettings() trims stored patterns too
         this.isRegex = isRegex;
         this.hitCount = 0;
         this.lastHits = [];
@@ -55,13 +57,15 @@ export class UrlPattern {
         if (!url && !title) {
             return false;
         }
-        
-        return !!(url && (
+
+        const isSystemTab = !!(url && (
                 url.startsWith('chrome-extension:') || 
                 url.startsWith('chrome:') || 
                 url.startsWith('about:') || 
                 url.startsWith('moz-extension:') ||
-                url.startsWith('edge:')
+                url.startsWith('edge:') ||
+                url.startsWith('opera:') ||
+                url.startsWith('brave:')
             ) || (title && (
                 title === 'Tab Close Gold - Options' || 
                 title === 'New Tab' || 
@@ -74,6 +78,13 @@ export class UrlPattern {
                 title === 'Extensions - Tab Close Gold' ||
                 title.endsWith('/options.html')
             )));
+
+        //System pages that are safe to close, so users can block them.
+        if (isSystemTab && url && UrlPattern.WHITELISTED_SYSTEM_URLS.some(page => url.startsWith(page))) {
+            return false;
+        }
+
+        return isSystemTab;
     }
 }
 

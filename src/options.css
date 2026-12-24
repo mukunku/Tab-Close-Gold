@@ -69,7 +69,7 @@ textarea {
 
 #main-grid {
 	width: 100%;
-	height: 70%;
+	height: 70vh;
 	background: var(--background-color) !important;
 }
 
@@ -140,7 +140,7 @@ div:not(.new-row)>.r3.slick-cell:empty {
 }
 
 .new-row::after {
-	margin-left: 61px;
+	margin-left: 62px;
 	content: 'click to add';
 	font-style: italic;
 	line-height: 24px;
@@ -193,12 +193,14 @@ div:not(.new-row)>.r3.slick-cell:empty {
 .md-dialog .md-dialog-header-close-btn {
 	position: absolute;
 	font-weight: bold;
-	top: 0;
+	top: 0; /*top + bottom stretches the button to the header's full height*/
+	bottom: 0;
 	right: 0;
-	width: 0.875em;
-	height: 0.875em;
+	aspect-ratio: 1; /*keeps the button square: width follows the stretched height*/
+	display: flex; /*centers the close icon inside the stretched button*/
+	align-items: center;
+	justify-content: center;
 	line-height: 1em;
-	padding: 0.3em;
 	color: #727272;
 	font-size: 16px;
 }
@@ -216,7 +218,6 @@ div:not(.new-row)>.r3.slick-cell:empty {
 }
 
 .md-dialog .md-dialog-content {
-	width: 100%;
 	padding: 0.25em;
 }
 /*Modal CSS End*/
@@ -283,6 +284,17 @@ div:not(.new-row)>.r3.slick-cell:empty {
 	background: var(--background-color) !important;
 }
 
+.slick-header-column {
+	vertical-align: top; /*fixes header padding*/
+}
+
+.slick-cell > img:not(.option-icon) {
+	/*below styles vertically align icons to the row's center*/
+	vertical-align: middle;
+	position: relative;
+	top: -1px;
+}
+
 .debug-log {
 	color: var(--text-color);
 }
@@ -297,5 +309,4 @@ div:not(.new-row)>.r3.slick-cell:empty {
 
 .error-log {
 	color: #F63E02;
-
 }

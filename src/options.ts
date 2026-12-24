@@ -5,12 +5,10 @@ import { MatchBy, UrlPattern } from "./storage/url-pattern";
 import 'slickgrid';
 
 //Following dependencies are needed for Slickgrid to work (webpack will bundle all of them into 'options.bundle.js')
-import './node_modules/slickgrid/lib/jquery-ui.min'; //this will cause an auto import of the latest jquery somehow..
-import './node_modules/slickgrid/lib/jquery.event.drag-2.3.0';
-import './node_modules/slickgrid/lib/jquery.event.drop-2.3.0';
-import './node_modules/slickgrid/slick.formatters';
-import './node_modules/slickgrid/slick.editors';
-import './node_modules/slickgrid/slick.grid';
+import 'slickgrid/lib/jquery.event.drag-2.3.0';
+import 'slickgrid/slick.formatters';
+import 'slickgrid/slick.editors';
+import 'slickgrid/slick.grid';
 
 import { LogLevel, LogRecord, Logger } from "./helpers/logger";
 import { ModalWindow } from "./helpers/modal-window";
@@ -105,7 +103,6 @@ export class OptionsJS {
             id: "lastHitOn",
             sortable: true,
             resizable: false,
-            editor: Slick.Editors.Date,
             formatter: (row: any, cell: any, value: any, columndef: any, datacontext: any) => {
                 if (!value) {
                     return "";
@@ -160,7 +157,7 @@ export class OptionsJS {
     private useLightMode: boolean | null = null;
 
     public async init(): Promise<void> {
-        (new LocalStorageApi()).GetByKey(StorageApi.USER_PREFERRED_THEME_KEY).then((theme: string) => {
+        (new LocalStorageApi()).GetByKey(StorageApi.USER_PREFERRED_THEME_KEY).then((theme: unknown) => {
             if (theme === "dark") {
                 this.useDarkMode = true;
                 this.useLightMode = false;
@@ -309,25 +306,37 @@ ${error.message}`;
                 var importConfig: any[] = JSON.parse(jsonToImport);
                 let existingConfigs: UrlPattern[] = this.slickgrid.getData();
                 let importedCount = 0;
+                let skippedCount = 0;
                 for (let i = 0; i < importConfig.length; i++) {
                     const config = importConfig[i];
 
-                    if (config && config.pattern && config.pattern.trim()) {
-                        const matchBy: string = config.matchBy || MatchBy[MatchBy.Url];
-                        let urlPattern = new UrlPattern(config.pattern.trim(), 
-                            !!config.isRegex, 
-                            MatchBy[matchBy as keyof typeof MatchBy]);
-
-                        urlPattern.enabled = config.enabled === false ? false : true;
-                        urlPattern.delayInMs = Math.min(UrlPattern.MAX_DELAY_IN_MILLISECONDS, config.delayInMs || 0);
-
-                        //only add the pattern if it doesn't already exist
-                        if (existingConfigs.filter(ec => ec.pattern === urlPattern.pattern
-                            && ec.isRegex === urlPattern.isRegex 
-                            && ec.matchBy === urlPattern.matchBy).length === 0) {
-                            existingConfigs.push(urlPattern);
-                            importedCount++;
+                    let isValidPattern = !!(config && config.pattern && config.pattern.trim());
+                    if (isValidPattern && config.isRegex) {
+                        try {
+                            new RegExp(config.pattern.trim());
+                        } catch {
+                            isValidPattern = false;
                         }
+                    }
+
+                    if (!isValidPattern) {
+                        skippedCount++;
+                        continue;
+                    }
+
+                    let urlPattern = new UrlPattern(config.pattern,
+                        !!config.isRegex, 
+                        OptionsJS.parseMatchBy(config.matchBy));
+
+                    urlPattern.enabled = config.enabled === false ? false : true;
+                    urlPattern.delayInMs = Math.min(UrlPattern.MAX_DELAY_IN_MILLISECONDS, config.delayInMs || 0);
+
+                    //only add the pattern if it doesn't already exist.
+                    if (existingConfigs.filter(ec => ec.pattern === urlPattern.pattern
+                        && ec.isRegex === urlPattern.isRegex 
+                        && ec.matchBy === urlPattern.matchBy).length === 0) {
+                        existingConfigs.push(urlPattern);
+                        importedCount++;
                     }
                 }
 
@@ -339,11 +348,11 @@ ${error.message}`;
                     await this.saveSettings();
                 }
 
-                if (importedCount == 1) {
-                    alert(`1 new record imported`);
-                } else {
-                    alert(`${importedCount} new records imported`);
+                let message = `${importedCount} new record${importedCount === 1 ? '' : 's'} imported`;
+                if (skippedCount > 0) {
+                    message += `\nSkipped ${skippedCount} invalid search pattern${skippedCount === 1 ? '' : 's'}`;
                 }
+                alert(message);
             }
             catch (error: any) {
                 const errorMessage = `Config was not in the correct format. Import failed!
@@ -396,10 +405,10 @@ ${error.message}`;
 
                         const html = logRecords.map((logRecord: LogRecord) => logRecord.renderHtml()).join('');
                         const recordCount = logRecords.length;
-                        const $bodyContent = $(`<div style="font-family: monospace; max-height: 60%; text-wrap: wrap; overflow: auto;">${html || '<p>No logs yet.</p>'}</div>`);
+                        const $bodyContent = $(`<div style="font-family: monospace; max-height: 60vh; text-wrap: wrap; overflow: auto;">${html || '<p>No logs yet.</p>'}</div>`);
                         const $headerContent = $(`<div style="display: flex; justify-content: space-between;">
                         <div>Showing ${recordCount} recent log${recordCount === 1 ? '' : 's'}</div>
-                        <div style="margin-right: 30px;">
+                        <div style="margin-right: 34px;">
                             <label for="log-level">Log Level:</label>
                             <select name="log-level" id="log-level">
                                 ${(!Environment.isProd() ? '<option value="1">Trace</option>' : '')}
@@ -461,10 +470,11 @@ ${error.message}`;
                         let promptText = prompt("Warning: all your settings will be deleted. Type 'delete all' below to confirm deletion:") || '';
                         if (promptText.toLowerCase().replaceAll("'", "") === "delete all") {
                             const storageApi = await StorageApiFactory.getStorageApi();
-                            storageApi.clearAllSettings();
+                            const clearingPromise = storageApi.clearAllSettings();
 
                             //TODO: Logger is not thread-safe. So we can only have one writer in the entire application: background.ts
                             alert("All settings cleared");
+                            await clearingPromise;
                             location.reload();
                         } else {
                             menu?.remove();
@@ -522,15 +532,25 @@ ${error.message}`;
 
         //make slickgrid checkboxes more responsive
         $('#main-grid').on('blur', 'input.editor-checkbox', function () {
-            Slick.GlobalEditorLock.commitCurrentEdit();
+            const editor = this;
+            //HACK: Not sure if this is a good idea but it greatly improves the user experience imo.
+            //Fixes tab navigation for Chrome as well.
+            setTimeout(() => {
+                // @ts-ignore: IsActive() works without parameters but it's not in the type file.
+                if (editor.isConnected && Slick.GlobalEditorLock.isActive()) {
+                    Slick.GlobalEditorLock.commitCurrentEdit();
+                }
+            });
         });
 
         //do the same for textboxes
-        $('#main-grid').on('blur', 'input.editor-text', function (test) {
+        $('#main-grid').on('blur', 'input.editor-text', function () {
+            const editor = this;
             //HACK: Not sure if this is a good idea but it greatly improves the user experience imo.
+            //Fixes tab navigation for Chrome as well.
             setTimeout(() => {
                 // @ts-ignore: IsActive() works without parameters but it's not in the type file.
-                if (Slick.GlobalEditorLock.isActive()) {
+                if (editor.isConnected && Slick.GlobalEditorLock.isActive()) {
                     Slick.GlobalEditorLock.commitCurrentEdit();
                 }
             });
@@ -585,6 +605,14 @@ ${error.message}`;
         this.slickgrid?.flashCell(rowIndex,
             this.slickgrid.getColumns().findIndex(c => c.id === "pattern"),
             200);
+    }
+
+    //Ignores casing, spaces and underscores, so "url or title" matches Url_or_Title. Anything unknown becomes Url.
+    private static parseMatchBy(value: unknown): MatchBy {
+        const normalize = (text: string) => text.toLowerCase().replace(/[\s_]/g, '');
+        //isNaN skips the enum's reverse mapping keys ("0", "1", "2"), which map to names instead of numbers
+        const name = Object.keys(MatchBy).find(key => isNaN(Number(key)) && normalize(key) === normalize(String(value)));
+        return name ? MatchBy[name as keyof typeof MatchBy] : MatchBy.Url;
     }
 
     private async updateStorageUsageProgressBar(storageType?: ChromeStorageType): Promise<void> {
@@ -658,6 +686,7 @@ ${error.message}`;
             newRow.delayInMs = 0;
             newRow.lastHitOn = null;
             newRow.matchBy = MatchBy.Url;
+            newRow.pattern = newRow.pattern && newRow.pattern.trim();
 
             args.grid.getData().splice(args.grid.getDataLength(), 1, newRow);
             args.grid.invalidateRow(args.grid.getDataLength() - 1);
@@ -735,6 +764,15 @@ ${error.message}`;
         });
 
         const isRegexCheckbox = new CheckboxOption("Is RegEx?", gridRow.isRegex, async (checked: boolean) => {
+            if (checked) {
+                try {
+                    new RegExp(gridRow.pattern);
+                } catch {
+                    alert("Your pattern is not a valid regular expression.");
+                    $(`#${isRegexCheckbox.id}`).prop('checked', false); //untick it since we didn't save anything
+                    return;
+                }
+            }
             gridRow.isRegex = checked;
             await saveSettings();
         }, 'user-select: none;');

@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Tab Close Gold",
-  "version": "3.2.1.0",
+  "version": "3.3.0.0",
+  "minimum_chrome_version": "102",
   "permissions": [
     "tabs",
     "storage"
@@ -9,7 +10,8 @@
   "options_page": "./options.html",
   "description": "Tired of unwanted popups? Leftover launcher tabs got you down? Want a simple extension to auto close tabs? Then look no further!",
   "icons": {
-    "128": "icon128.png"
+    "32": "icons/icon32.png",
+    "128": "icons/icon128.png"
   },
   "author": "mukunku",
   "background": {
@@ -21,9 +23,9 @@
   },
   "action": {
     "default_icon": {
-      "128": "icon128.png"
+      "32": "icons/icon32.png",
+      "128": "icons/icon128.png"
     },
-    "default_title": "Tab Close Gold",
     "default_popup": "./popup.html"
   }
 }

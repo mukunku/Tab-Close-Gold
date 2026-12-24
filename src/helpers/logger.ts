@@ -1,22 +1,22 @@
-import { Mutex } from "async-mutex";
 import { LocalStorageApi } from "../storage/storage-api.local";
+import { SessionStorageApi } from "../storage/storage-api.session";
 import { CircularLogBuffer } from "./circular-log-buffer";
 import { Environment } from "./env";
 import { Queue } from "./queue";
 
 export class Logger {
-    public static readonly KEEP_LAST_N_LOGS: number = 5000;
+    public static readonly KEEP_LAST_N_LOGS: number = 1200;
     private static readonly SESSION_LOGS_KEY: string = 'session-logs';
     private static readonly FLUSH_INTERVAL_MS: number = 2000;
     private static readonly SYNC_FAILURE_THRESHOLD: number = 5;
     private static readonly LOGS_PER_SYNC_BATCH_SIZE: number = 1000;
 
     private static instance: Logger;
-    private static mutex: Mutex = new Mutex();
-    private storage: LocalStorageApi;
+    private storage: SessionStorageApi;
     private queue: Queue<LogRecord>;
     private intervalId: ReturnType<typeof setInterval>;
     private syncFailureCount: number = 0;
+    private logBuffer: CircularLogBuffer<LogRecord> | null = null;
     public minLogLevel: LogLevel;
     public readonly readonly: boolean = false;
 
@@ -24,7 +24,7 @@ export class Logger {
         this.readonly = readonly;
         this.queue = new Queue<LogRecord>();
         this.intervalId = 0 as unknown as ReturnType<typeof setInterval>
-        this.storage = new LocalStorageApi();
+        this.storage = new SessionStorageApi(); //Store logs for only the current session
 
         if (readonly) {
             this.minLogLevel = LogLevel.None;
@@ -35,23 +35,17 @@ export class Logger {
             this.minLogLevel = LogLevel.Debug | LogLevel.Warning | LogLevel.Error;
         }
 
-        //Clear out any old logs (we could persist logs for a long time but i feel like this is more tidy)
-        this.setLogBuffer(new CircularLogBuffer<LogRecord>(Logger.KEEP_LAST_N_LOGS)).then(() => {
-            //Flush logs to storage regularly 
-            this.intervalId = setInterval(() => this.flush(), Logger.FLUSH_INTERVAL_MS);
-        });
+        //Flush logs to storage regularly. The buffer only keeps the last KEEP_LAST_N_LOGS entries so old logs drop off on their own.
+        this.intervalId = setInterval(() => this.flush(), Logger.FLUSH_INTERVAL_MS);
+
+        //TODO: remove in a future version. Logs used to be kept in local storage, so delete what older versions left behind
+        new LocalStorageApi().RemoveKey(Logger.SESSION_LOGS_KEY).catch((error: any) => console.error(error?.message));
     }
 
     public static async getInstance(): Promise<Logger> {
+        //No await between the check and the assignment so concurrent callers always get the same instance
         if (!Logger.instance) {
-            const release: Function = await Logger.mutex.acquire();
-            try {
-                if (!Logger.instance) {
-                    Logger.instance = new Logger(false);
-                }
-            } finally {
-                release();
-            }
+            Logger.instance = new Logger(false);
         }
         return Logger.instance;
     }
@@ -141,14 +135,12 @@ export class Logger {
 
         try {
             try {
-                const storageUsage = await this.storage.getStorageUsage();
                 let logs = await this.getLogBuffer();
 
-                //Check if we need to downsize due to storage issues
-                const isTakingTooMuchSpace = storageUsage.percentage >= 90 && logs.getBufferSize() > 1000 /* always keep some logs */
                 const hasFailedToSyncTooManyTimes = this.syncFailureCount >= Logger.SYNC_FAILURE_THRESHOLD;
-                if (isTakingTooMuchSpace || hasFailedToSyncTooManyTimes) {
-                    logs = new CircularLogBuffer<LogRecord>(Math.max(logs.getBufferSize() / 2, 10));
+                if (hasFailedToSyncTooManyTimes) {
+                    logs = new CircularLogBuffer<LogRecord>(Math.max(Math.floor(logs.getBufferSize() / 2), 10));
+                    this.logBuffer = logs; //replace the cached buffer with the smaller one
                 }
 
                 let counter = 0;
@@ -160,7 +152,7 @@ export class Logger {
                     }
                 }
 
-                await this.setLogBuffer(logs);
+                await this.saveLogBuffer();
                 this.syncFailureCount = 0;
             } catch (error: any) {
                 this.syncFailureCount++;
@@ -169,6 +161,7 @@ export class Logger {
 
             if (this.syncFailureCount > Logger.SYNC_FAILURE_THRESHOLD * 2) {
                 //Try something drastic. Not sure if we'll ever get to this state but just want to be extra safe
+                this.logBuffer = null;
                 await this.storage.clearAllSettings();
                 console.error("Tab Close Gold - Logging doesn't seem to be working correctly. Please try restarting your browser.");
             }
@@ -178,27 +171,40 @@ export class Logger {
     }
 
     private async getLogBuffer(): Promise<CircularLogBuffer<LogRecord>> {
+        //We only ever have one Log writer: the background worker. To save on storage read time, we cache the log buffer in that case.
+        //But for readonly cases (e.g. options.ts) we want to always read fresh from storage.
+        if (this.logBuffer && !this.readonly) {
+            return this.logBuffer;
+        }
+
         let logs = await this.storage.GetByKey(Logger.SESSION_LOGS_KEY) as CircularLogBuffer<LogRecord>;
 
         if (!logs) {
             logs = new CircularLogBuffer<LogRecord>(Logger.KEEP_LAST_N_LOGS);
         }
 
-        return CircularLogBuffer.instantiate(logs);
+        this.logBuffer = CircularLogBuffer.instantiate(logs);
+        return this.logBuffer;
     }
 
-    private async setLogBuffer(logBuffer: CircularLogBuffer<LogRecord> ) {
-        await this.storage.SetByKey(Logger.SESSION_LOGS_KEY, logBuffer);
+    private async saveLogBuffer(): Promise<void> {
+        if (!this.logBuffer) {
+            throw new Error("Log buffer was not loaded"); //can't happen: flush() always calls getLogBuffer() first
+        }
+        await this.storage.SetByKey(Logger.SESSION_LOGS_KEY, this.logBuffer);
     }
 }
 
 export class LogRecord {
+    private static readonly MAX_MESSAGE_LENGTH = 500; //For safety
+
     public readonly message: string;
     public readonly type: LogLevel;
     public readonly date: number;
 
     constructor(message: string, type: LogLevel) {
-        this.message = message || '~';
+        message = message || '~';
+        this.message = message.length > LogRecord.MAX_MESSAGE_LENGTH ? `${message.substring(0, LogRecord.MAX_MESSAGE_LENGTH)}...` : message;
         this.type = type || LogLevel.Trace;
         this.date = new Date().getTime();
     }
@@ -206,14 +212,15 @@ export class LogRecord {
     public renderHtml() {
         let boldify = (input: string) => `<b>${input}</b>`;
 
+        const message = LogRecord.makeSafe(this.message);
         if (this.type === LogLevel.Debug) {
-            return `<p class="debug-log">${LogRecord.timestampMessage(`[DEBUG] ${this.message}`, new Date(this.date), boldify)}</p>`;
+            return `<p class="debug-log">${LogRecord.timestampMessage(`[DEBUG] ${message}`, new Date(this.date), boldify)}</p>`;
         } else if (this.type === LogLevel.Warning) {
-            return `<p class="warning-log">${LogRecord.timestampMessage(`[WARN ] ${this.message}`, new Date(this.date), boldify)}</p>`;
+            return `<p class="warning-log">${LogRecord.timestampMessage(`[WARN ] ${message}`, new Date(this.date), boldify)}</p>`;
         } else if (this.type === LogLevel.Error) {
-            return `<p class="error-log">${LogRecord.timestampMessage(`[ERROR] ${this.message}`, new Date(this.date), boldify)}</p>`;
+            return `<p class="error-log">${LogRecord.timestampMessage(`[ERROR] ${message}`, new Date(this.date), boldify)}</p>`;
         } else {
-            return `<p class="trace-log">${LogRecord.timestampMessage(`[TRACE] ${this.message}`, new Date(this.date), boldify)}</p>`;
+            return `<p class="trace-log">${LogRecord.timestampMessage(`[TRACE] ${message}`, new Date(this.date), boldify)}</p>`;
         }
     }
 
@@ -233,6 +240,10 @@ export class LogRecord {
 
         //we need to do this so the object has its functions attached
         return Object.assign(new LogRecord('', LogLevel.Trace), deserializedObject);
+    }
+
+    private static makeSafe(message: string): string {
+        return message.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     }
 }
 

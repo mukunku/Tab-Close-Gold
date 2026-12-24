@@ -2,13 +2,10 @@ import { Environment } from "./helpers/env";
 import { StorageApiFactory } from "./storage/storage-api-factory";
 import { MatchBy, UrlPattern } from "./storage/url-pattern";
 import * as browser from "webextension-polyfill";
-import { LocalStorageApi } from "./storage/storage-api.local";
-import { StorageApi } from "./storage/storage-api"
-import { setIconEnabled, setIconDisabled } from "./helpers/utilities";
+import { PauseStateHandler } from "./helpers/pause-state-handler";
 
 export class PopupJS {
-    private static readonly DEFAULT_PAUSE_DURATION_MINUTES = 5;
-    private readonly localStorageApi: LocalStorageApi;
+    private pauseStateHandler: PauseStateHandler | null = null;
 
     private $blacklistButton = $('#blacklist');
     private $optionsButton = $('#options');
@@ -17,13 +14,8 @@ export class PopupJS {
     private $pausedIcon = $('#paused-icon');
     private $enabledIcon = $('#enabled-icon');
 
-    private extensionPausedUntilTime: number | null = null;
-
-    constructor() {
-        this.localStorageApi = new LocalStorageApi();
-    }
-
     public async init(): Promise<void> {
+        this.$body.toggleClass('firefox', Environment.isFirefox()); //for Firefox-only styles in popup.html
         this.$blacklistButton.on('click', async () => {
             let tabs = await browser.tabs.query({ active: true, currentWindow: true });
             if (tabs && tabs[0]) {
@@ -37,13 +29,16 @@ export class PopupJS {
 
                 if (UrlPattern.isSystemTab(currentTab.url!, null)) {
                     alert("Can't blacklist this page");
-                    window.close();
+                    await PopupJS.closePopup(currentTab.windowId);
                     return;
                 }
 
                 var keepRunning = true;
                 while (keepRunning) {
-                    var url = prompt("Confirm blacklist url", PopupJS.domain_from_url(currentTab.url!) || '');
+                    //Don't try guess domains for whitelisted system tabs as they will be incorrect
+                    const suggestion = UrlPattern.WHITELISTED_SYSTEM_URLS.find(page => currentTab.url!.startsWith(page))
+                        ?? PopupJS.domain_from_url(currentTab.url!);
+                    var url = prompt("Confirm blacklist url", suggestion || '');
                     if (url !== null) { //null => user hit cancel
                         if (url.trim()) {
                             if (url.length > 3) {
@@ -59,7 +54,7 @@ export class PopupJS {
                         keepRunning = false;
                     }
                 }
-                window.close();
+                await PopupJS.closePopup(currentTab.windowId);
             }
         });
 
@@ -67,21 +62,23 @@ export class PopupJS {
             await browser.runtime.openOptionsPage();
             window.close();
         });
+        
+        //Render pause state before initializing the pauseStateHandler to prevent flicker
+        if (document.location.href.endsWith("paused")) {
+            this.renderPause();
+        }
+
+        this.pauseStateHandler = PauseStateHandler.beginCreate();
+        await this.pauseStateHandler.whenLoaded();
+        this.renderPauseTimeLeft();
 
         this.$pauseButton.on('click', async () => {
-            if (!this.isPaused()) {
+            if (!this.pauseStateHandler?.isPaused()) {
                 await this.pauseExtension();
             } else {
                 await this.enableExtension();
             }
         });
-        
-        if (document.location.href.endsWith("paused")) {
-            this.renderPause();
-        }
-
-        this.extensionPausedUntilTime = await this.localStorageApi.GetByKey(StorageApi.EXTENSION_PAUSED_UNTIL_KEY);
-        this.renderPauseTimeLeft();
 
         //Configure a countdown to show pause duration
         setInterval(async () => {
@@ -89,16 +86,22 @@ export class PopupJS {
         }, 999);
     }
 
-    private static domain_from_url(url: string): string | null {
-        let result = null;
-        let match;
-        if (match = url.match(/^(?:https?:\/\/)?(?:[^@\n]+@)?(?:www\.)?([^:\/\n\?\=]+)/im)) {
-            result = match[1]
-            if (match = result.match(/^[^\.]+\.(.+\..+)$/)) {
-                result = match[1]
-            }
+    private static async closePopup(windowId: number | undefined): Promise<void> {
+        if (windowId && !Environment.isFirefox()) {
+            //On Windows, closing Chrome's popup after a native dialog (alert/prompt) can bring another app's window to the front.
+            //Focusing the browser window first keeps it in front.
+            await browser.windows.update(windowId, { focused: true });
         }
-        return result;
+        window.close();
+    }
+
+    private static domain_from_url(url: string): string | null {
+        //Only drop "www." and suggest the rest of the hostname.
+        try {
+            return new URL(url).hostname.replace(/^www\./, '') || null;
+        } catch {
+            return null;
+        }
     }
 
     private async saveNewUrlToStorage(url: string, tabId: number, fullUrl: string): Promise<void> {
@@ -107,7 +110,7 @@ export class PopupJS {
         var alreadyExists = false;
         for (var i = 0; i < configs.length; i++) {
             var config = configs[i];
-            if (config.pattern.trim() === url.trim() && config.isRegex === false) {
+            if (config.pattern === url.trim() && config.isRegex === false) {
                 alreadyExists = true;
                 break;
             }
@@ -120,7 +123,13 @@ export class PopupJS {
             newConfig.lastHitOn = new Date();
 
             configs.push(newConfig);
-            await storageApi.saveSettings(configs, true);
+            try {
+                await storageApi.saveSettings(configs, true);
+            } catch (error: any) {
+                alert(`Could not save the url.\n${error?.message || ""}`);
+                return; //leave the tab open since the url wasn't saved
+            }
+
             let tabs = await browser.tabs.query({ windowType: 'normal' });
             if (tabs.length === 1) {
                 //If this is the only tab, lets not close the tab in order to prevent an infinite loop which can happen in rare cases
@@ -134,15 +143,11 @@ export class PopupJS {
     }
 
     private async enableExtension() {
-        await this.localStorageApi.RemoveKey(StorageApi.EXTENSION_PAUSED_UNTIL_KEY);
         this.renderEnabled();
-
-        setIconEnabled();
+        await this.pauseStateHandler?.unPauseExtension();
     }
 
     private renderEnabled() {
-        this.extensionPausedUntilTime = null;
-
         const childElems = this.$pauseButton.children();
         this.$pauseButton.text("Enabled");
 
@@ -153,13 +158,10 @@ export class PopupJS {
     }
 
     private async pauseExtension() {
-        this.extensionPausedUntilTime = Date.now() + (PopupJS.DEFAULT_PAUSE_DURATION_MINUTES * 60 * 1000);
-        this.renderPause(`0${PopupJS.DEFAULT_PAUSE_DURATION_MINUTES}:00`);
+        this.renderPause(PopupJS.formatTimeLeft(PauseStateHandler.PAUSE_DURATION_MS));
 
         //Set storage after rendering for responsiveness
-        await this.localStorageApi.SetByKey(StorageApi.EXTENSION_PAUSED_UNTIL_KEY, this.extensionPausedUntilTime);
-
-        setIconDisabled();
+        await this.pauseStateHandler?.pauseExtension();
     }
 
     private renderPause(timeLeft: string | null = null) {
@@ -178,29 +180,21 @@ export class PopupJS {
     }
 
     private renderPauseTimeLeft() {
-        if (this.isPaused()) {
-            let pauseTimeLeftMS = (this.extensionPausedUntilTime || Date.now()) - Date.now();
-
-            let timeLeft = "00:00";
-            if (pauseTimeLeftMS > 0) {
-                const secondsLeft = Math.round(pauseTimeLeftMS / 1000);
-                const minutesLeft = Math.floor(secondsLeft / 60);
-                const secondsRemainder = Math.floor(secondsLeft % 60);
-
-                const minutesLeftString = `${(minutesLeft.toString().length === 1 ? "0" : "")}${minutesLeft}`;
-                const secondsRemainderString = `${(secondsRemainder.toString().length === 1 ? "0" : "")}${secondsRemainder}`;
-                timeLeft = `${minutesLeftString}:${secondsRemainderString}`;
-            }
-            this.renderPause(timeLeft);
+        const pauseTimeLeftMS = this.pauseStateHandler?.getPauseTimeLeftMs();
+        if (pauseTimeLeftMS && pauseTimeLeftMS > 0) {
+            this.renderPause(PopupJS.formatTimeLeft(pauseTimeLeftMS));
         } else {
-            this.enableExtension();
+            //Just show it. PauseStateHandler resets the icon and clears the stored pause flag when a pause expires.
+            this.renderEnabled();
         }
     }
 
-    private isPaused(): boolean {
-        return this.extensionPausedUntilTime != null 
-            && !isNaN(this.extensionPausedUntilTime) 
-            && (this.extensionPausedUntilTime - Date.now() > 0);
+    //Formats milliseconds as mm:ss, e.g. 05:00
+    private static formatTimeLeft(timeLeftMs: number): string {
+        const secondsLeft = Math.round(timeLeftMs / 1000);
+        const minutesLeft = Math.floor(secondsLeft / 60);
+        const secondsRemainder = secondsLeft % 60;
+        return `${minutesLeft.toString().padStart(2, "0")}:${secondsRemainder.toString().padStart(2, "0")}`;
     }
 }
 
